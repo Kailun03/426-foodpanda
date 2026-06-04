@@ -1,7 +1,9 @@
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import BottomNav from '../components/BottomNav';
+import BrandLogo from '../components/BrandLogo';
 import { RESTAURANTS } from '../data/restaurants';
+import { PROMO_BANNER_LOGOS } from '../data/logos';
 
 const services = [
   { icon: '🏷️', label: 'Offers', color: '#ffeef4' },
@@ -35,10 +37,15 @@ export default function HomePage() {
             </p>
           </div>
           <div className="promo-logos">
-            <span>KFC</span>
-            <span>Tealive</span>
-            <span>Domino&apos;s</span>
-            <span>Richeese</span>
+            {PROMO_BANNER_LOGOS.map((brand) => (
+              <div key={brand.key} className="promo-logo-cell">
+                <BrandLogo
+                  logoKey={brand.key}
+                  alt={brand.alt}
+                  className="promo-logo-img"
+                />
+              </div>
+            ))}
           </div>
         </section>
 
@@ -69,7 +76,7 @@ export default function HomePage() {
               <h3>RM10 OFF</h3>
               <p>code SYOK10</p>
             </div>
-            <span className="deal-emoji">🐼🍕</span>
+            <BrandLogo logoKey="mcdonalds" alt="McDonald's" className="deal-logo-img" emoji="🐼" />
           </button>
           <button type="button" className="deal-card deal-card--2" onClick={() => navigate('/restaurant/kfc-gelugor')}>
             <div className="deal-content">
@@ -77,14 +84,14 @@ export default function HomePage() {
               <h3>RM10 OFF</h3>
               <p>code SYOK10</p>
             </div>
-            <span className="deal-emoji">🍗</span>
+            <BrandLogo logoKey="kfc" alt="KFC" className="deal-logo-img" emoji="🍗" />
           </button>
           <button type="button" className="deal-card deal-card--3" onClick={() => navigate('/restaurant/tealive-bukit-gambir')}>
             <div className="deal-content">
               <h3>20% off yummy deals</h3>
               <span className="deal-btn">Order now</span>
             </div>
-            <span className="deal-emoji">🍔🧋</span>
+            <BrandLogo logoKey="tealive" alt="Tealive" className="deal-logo-img" emoji="🧋" />
           </button>
         </section>
 
@@ -98,7 +105,14 @@ export default function HomePage() {
                 className="restaurant-card"
                 onClick={() => navigate(`/restaurant/${r.slug}`)}
               >
-                <div className="restaurant-card-img">{r.emoji}</div>
+                <div className="restaurant-card-img">
+                  <BrandLogo
+                    logoKey={r.logoKey}
+                    alt={r.name}
+                    emoji={r.emoji}
+                    className="restaurant-logo-img"
+                  />
+                </div>
                 <div className="restaurant-card-body">
                   <h3>{r.name}</h3>
                   <p className="restaurant-card-cuisine">{r.cuisine}</p>
@@ -123,7 +137,9 @@ export default function HomePage() {
             className="order-again-card"
             onClick={() => navigate('/restaurant/mcdonalds-usm')}
           >
-            <div className="order-again-img">🍔🍟🥤</div>
+            <div className="order-again-img">
+              <BrandLogo logoKey="mcdonalds" alt="McDonald's" className="order-again-logo" emoji="🍔" />
+            </div>
             <div className="order-again-overlay">
               <span className="order-again-heart">♡</span>
               <span className="order-again-name">Burger Mekdi</span>

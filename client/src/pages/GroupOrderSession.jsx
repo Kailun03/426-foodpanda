@@ -8,7 +8,8 @@ const QUICK_ITEMS = ['Spicy McChicken', 'Coke Zero', 'Apple Pie', 'Nuggets 6pc']
 export default function GroupOrderSession() {
   const { orderId } = useParams();
   const navigate = useNavigate();
-  const { order, messages, loading, sendMessage, addItem, deleteOrder, user } = useGroupOrder(orderId);
+  const { order, messages, loading, sendMessage, addItem, deleteOrder, placeOrder, user } = useGroupOrder(orderId);
+  const [placing, setPlacing] = useState(false);
   const [activeTab, setActiveTab] = useState('chat');
   const [messageText, setMessageText] = useState('');
   const [newItem, setNewItem] = useState('');
@@ -55,6 +56,21 @@ export default function GroupOrderSession() {
   }
 
   const isCreator = order.creatorId === user.id;
+  const itemCount = order.itemProgress?.length || 0;
+  const isOpen = order.status === 'open';
+  const isPlaced = order.status === 'placed';
+  const canHostPlace = isCreator && isOpen && itemCount > 0;
+
+  const handlePlaceOrder = () => {
+    if (!canHostPlace || placing) return;
+    setPlacing(true);
+    placeOrder((res) => {
+      setPlacing(false);
+      if (!res?.success && res?.error) {
+        window.alert(res.error);
+      }
+    });
+  };
 
   return (
     <div className="page session-page">
@@ -116,14 +132,17 @@ export default function GroupOrderSession() {
                   <strong>{item.name}</strong>
                   <span className="added-by">by {item.addedBy}</span>
                 </div>
-                <span className={`item-status status-${item.status}`}>{item.status}</span>
+                <span className={`item-status status-${item.status}`}>
+                  {item.status === 'confirmed' ? 'confirmed' : item.status}
+                </span>
               </div>
             ))}
           </div>
 
-          {order.status === 'open' && (
+          {isOpen && (
             <div className="add-item-section">
-              <h4>Add Item</h4>
+              <h4>Add items to group</h4>
+              <p className="section-hint">Everyone can add more while the order is open.</p>
               <div className="quick-items">
                 {QUICK_ITEMS.map((item) => (
                   <button key={item} type="button" className="quick-item-btn" onClick={() => addItem(item)}>
@@ -144,18 +163,37 @@ export default function GroupOrderSession() {
             </div>
           )}
 
-          {isCreator && order.status === 'open' && (
-            <button
-              type="button"
-              className="btn-danger btn-full"
-              onClick={() => {
-                if (window.confirm('Delete this public group order? This cannot be undone.')) {
-                  deleteOrder(() => navigate('/public-group-orders'));
-                }
-              }}
-            >
-              Delete Group Order
-            </button>
+          {isPlaced && (
+            <div className="placed-banner">
+              Order placed — waiting for delivery. Chat stays open for coordination.
+            </div>
+          )}
+
+          {isCreator && isOpen && (
+            <div className="host-actions">
+              <button
+                type="button"
+                className="btn-primary btn-full"
+                onClick={handlePlaceOrder}
+                disabled={!canHostPlace || placing}
+              >
+                {placing ? 'Placing...' : `Place order (${itemCount} item${itemCount !== 1 ? 's' : ''})`}
+              </button>
+              {itemCount === 0 && (
+                <p className="host-actions-hint">Add items to the group order before placing.</p>
+              )}
+              <button
+                type="button"
+                className="btn-danger btn-full btn-outline-danger"
+                onClick={() => {
+                  if (window.confirm('Delete this public group order? This cannot be undone.')) {
+                    deleteOrder(() => navigate('/public-group-orders'));
+                  }
+                }}
+              >
+                Cancel group order
+              </button>
+            </div>
           )}
         </div>
       ) : (
@@ -183,7 +221,7 @@ export default function GroupOrderSession() {
             <div ref={chatEndRef} />
           </div>
 
-          {order.status === 'open' ? (
+          {isOpen || isPlaced ? (
             <form className="chat-input-bar" onSubmit={handleSend}>
               <input
                 type="text"

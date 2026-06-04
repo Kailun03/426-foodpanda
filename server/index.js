@@ -244,6 +244,48 @@ io.on('connection', (socket) => {
     broadcastNearbyOrders();
   });
 
+  socket.on('place_order', ({ orderId, userId }, callback) => {
+    const order = publicOrders.get(orderId);
+    if (!order || order.creatorId !== userId) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Not allowed' });
+      return;
+    }
+    if (order.status !== 'open') {
+      if (typeof callback === 'function') callback({ success: false, error: 'Order already placed' });
+      return;
+    }
+    if (!order.itemProgress?.length) {
+      if (typeof callback === 'function') callback({ success: false, error: 'Add items before placing' });
+      return;
+    }
+
+    order.status = 'placed';
+    order.itemProgress = order.itemProgress.map((item) => ({
+      ...item,
+      status: 'confirmed',
+    }));
+    publicOrders.set(orderId, order);
+
+    const msg = {
+      id: uuidv4(),
+      orderId,
+      userId: 'system',
+      userName: 'System',
+      text: `${order.creatorName} placed the group order — heading to the restaurant!`,
+      timestamp: new Date().toISOString(),
+      type: 'system',
+    };
+    const msgs = chatMessages.get(orderId) || [];
+    msgs.push(msg);
+    chatMessages.set(orderId, msgs);
+
+    io.to(`chat:${orderId}`).emit('new_message', msg);
+    io.to(`order:${orderId}`).emit('order_updated', order);
+    broadcastNearbyOrders();
+
+    if (typeof callback === 'function') callback({ success: true, order });
+  });
+
   socket.on('close_order', ({ orderId, userId }) => {
     const order = publicOrders.get(orderId);
     if (!order || order.creatorId !== userId) return;

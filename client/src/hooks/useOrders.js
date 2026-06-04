@@ -140,5 +140,12 @@ export function useGroupOrder(orderId) {
     });
   };
 
-  return { order, messages, loading, sendMessage, addItem, closeOrder, deleteOrder, user };
+  const placeOrder = (onDone) => {
+    socket?.emit('place_order', { orderId, userId: user.id }, (res) => {
+      if (res?.success && res.order) setOrder(res.order);
+      onDone?.(res);
+    });
+  };
+
+  return { order, messages, loading, sendMessage, addItem, closeOrder, deleteOrder, placeOrder, user };
 }

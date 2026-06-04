@@ -1,8 +1,14 @@
 import { useState, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getRestaurantBySlug } from '../data/restaurants';
+import MenuItemRow from '../components/MenuItemRow';
 import { useSocket } from '../context/SocketContext';
 import { useUser } from '../context/UserContext';
+import {
+  getMenuTabs,
+  getItemsForTab,
+  TAB_POPULAR,
+} from '../utils/restaurantMenu';
 
 export default function RestaurantPage() {
   const { slug } = useParams();
@@ -12,11 +18,20 @@ export default function RestaurantPage() {
   const { user, USM_LOCATION } = useUser();
 
   const [cart, setCart] = useState({});
+  const [activeTab, setActiveTab] = useState(TAB_POPULAR);
+  const [searchQuery, setSearchQuery] = useState('');
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [deliveryLocation, setDeliveryLocation] = useState('USM Main Campus - Red Zone');
   const [estimatedDelivery, setEstimatedDelivery] = useState(restaurant?.deliveryTime ?? '30-45 min');
   const [notes, setNotes] = useState('');
   const [creating, setCreating] = useState(false);
+
+  const menuTabs = useMemo(() => (restaurant ? getMenuTabs(restaurant) : []), [restaurant]);
+
+  const displayedItems = useMemo(() => {
+    if (!restaurant) return [];
+    return getItemsForTab(restaurant, activeTab, searchQuery);
+  }, [restaurant, activeTab, searchQuery]);
 
   const cartLines = useMemo(() => {
     if (!restaurant) return [];
@@ -32,12 +47,13 @@ export default function RestaurantPage() {
 
   const cartTotal = cartLines.reduce((sum, line) => sum + line.price * line.qty, 0);
   const cartCount = cartLines.reduce((sum, line) => sum + line.qty, 0);
+  const canStartGroup = cartCount > 0;
 
   if (!restaurant) {
     return (
       <div className="page restaurant-page">
-        <header className="restaurant-top-bar">
-          <button type="button" className="back-btn" onClick={() => navigate('/')}>‹</button>
+        <header className="fp-restaurant-header">
+          <button type="button" className="fp-header-back" onClick={() => navigate('/')}>‹</button>
           <span>Restaurant not found</span>
         </header>
         <div className="empty-state">
@@ -57,8 +73,13 @@ export default function RestaurantPage() {
     });
   };
 
+  const openGroupModal = () => {
+    if (!canStartGroup) return;
+    setShowGroupModal(true);
+  };
+
   const handleStartGroupOrder = () => {
-    if (!socket || creating || cartCount === 0) return;
+    if (!socket || creating || !canStartGroup) return;
     setCreating(true);
 
     const items = cartLines.map((line) => ({
@@ -90,90 +111,95 @@ export default function RestaurantPage() {
     );
   };
 
+  const searchPlaceholder = `Search ${restaurant.name}...`;
+
   return (
-    <div className="page restaurant-page">
-      <header className="restaurant-top-bar">
-        <button type="button" className="back-btn" onClick={() => navigate(-1)} aria-label="Go back">‹</button>
-        <span className="restaurant-top-title">{restaurant.name}</span>
-        <button type="button" className="restaurant-share" aria-label="Share">⎙</button>
+    <div className="page restaurant-page restaurant-page--fp-menu">
+      <header className="fp-restaurant-header">
+        <button type="button" className="fp-header-back" onClick={() => navigate(-1)} aria-label="Go back">
+          ‹
+        </button>
+        <div className="fp-restaurant-search">
+          <span className="fp-search-icon" aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={searchPlaceholder}
+          />
+        </div>
+        <button type="button" className="fp-header-menu" aria-label="More options">⋮</button>
       </header>
 
-      <div className="restaurant-hero">
-        <div className="restaurant-hero-img">{restaurant.emoji}</div>
-        <div className="restaurant-hero-info">
-          <h1>{restaurant.name}</h1>
-          <p className="restaurant-cuisine">{restaurant.cuisine}</p>
-          <div className="restaurant-meta-row">
-            <span>⭐ {restaurant.rating}</span>
-            <span>({restaurant.reviews})</span>
-            <span>·</span>
-            <span>🕐 {restaurant.deliveryTime}</span>
-          </div>
-          <div className="restaurant-meta-row secondary">
-            <span>Delivery {restaurant.deliveryFee}</span>
-            <span>·</span>
-            <span>Min. {restaurant.minOrder}</span>
-          </div>
-          {restaurant.promo && (
-            <div className="restaurant-promo-tag">{restaurant.promo}</div>
+      <div className="fp-restaurant-meta">
+        <span>⭐ {restaurant.rating}</span>
+        <span>·</span>
+        <span>{restaurant.deliveryTime}</span>
+        <span>·</span>
+        <span>{restaurant.deliveryFee}</span>
+      </div>
+
+      {!searchQuery && (
+        <nav className="fp-menu-tabs" aria-label="Menu categories">
+          {menuTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              className={`fp-menu-tab ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <div className="restaurant-group-hint restaurant-group-hint--compact">
+        <div className="group-hint-body">
+          <strong>Ordering with friends nearby?</strong>
+          <p>Add items to your basket, then start a public group order from this card.</p>
+          <button
+            type="button"
+            className="btn-primary group-hint-btn"
+            onClick={openGroupModal}
+            disabled={!canStartGroup}
+          >
+            Start public group order
+          </button>
+          {!canStartGroup && (
+            <span className="group-hint-note">Add at least 1 item to your basket first</span>
           )}
         </div>
       </div>
 
-      <div className="restaurant-group-hint">
-        <span className="group-hint-icon">👥</span>
-        <div>
-          <strong>Ordering with friends nearby?</strong>
-          <p>Add items below, then start a public group order — others at USM can join without a link.</p>
-        </div>
-      </div>
-
-      <div className="restaurant-menu">
-        {restaurant.categories.map((category) => (
-          <section key={category.name} className="menu-category">
-            <h2 className="menu-category-title">{category.name}</h2>
-            {category.items.map((item) => {
-              const qty = cart[item.id] || 0;
-              return (
-                <div key={item.id} className="menu-item">
-                  <div className="menu-item-info">
-                    <h3>{item.name}</h3>
-                    <p>{item.description}</p>
-                    <span className="menu-item-price">RM {item.price.toFixed(2)}</span>
-                  </div>
-                  <div className="menu-item-actions">
-                    {qty === 0 ? (
-                      <button type="button" className="menu-add-btn" onClick={() => updateQty(item.id, 1)}>
-                        +
-                      </button>
-                    ) : (
-                      <div className="menu-qty-control">
-                        <button type="button" onClick={() => updateQty(item.id, -1)}>−</button>
-                        <span>{qty}</span>
-                        <button type="button" onClick={() => updateQty(item.id, 1)}>+</button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        ))}
+      <div className={`fp-menu-list ${cartCount > 0 ? 'has-cart' : ''}`}>
+        {searchQuery && (
+          <p className="fp-menu-search-hint">
+            {displayedItems.length} result{displayedItems.length !== 1 ? 's' : ''} for &quot;{searchQuery}&quot;
+          </p>
+        )}
+        {displayedItems.length === 0 ? (
+          <div className="fp-menu-empty">No items found. Try another category or search.</div>
+        ) : (
+          displayedItems.map((item) => (
+            <MenuItemRow
+              key={item.id}
+              item={item}
+              qty={cart[item.id] || 0}
+              onAdd={() => updateQty(item.id, 1)}
+              onRemove={() => updateQty(item.id, -1)}
+            />
+          ))
+        )}
       </div>
 
       {cartCount > 0 && (
-        <div className="restaurant-cart-bar">
+        <div className="restaurant-cart-bar restaurant-cart-bar--basket">
           <div className="cart-bar-summary">
+            <span className="cart-bar-label">Your basket</span>
             <span className="cart-bar-count">{cartCount} item{cartCount > 1 ? 's' : ''}</span>
             <span className="cart-bar-total">RM {cartTotal.toFixed(2)}</span>
           </div>
-          <button
-            type="button"
-            className="btn-primary cart-bar-btn"
-            onClick={() => setShowGroupModal(true)}
-          >
-            Start public group order
-          </button>
         </div>
       )}
 
@@ -181,7 +207,7 @@ export default function RestaurantPage() {
         <div className="modal-overlay" onClick={() => !creating && setShowGroupModal(false)}>
           <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="modal-handle" />
-            <h2>Public group order</h2>
+            <h2>Start public group order</h2>
             <p className="modal-subtitle">{restaurant.name} · {cartCount} items · RM {cartTotal.toFixed(2)}</p>
 
             <div className="modal-order-preview">
@@ -224,7 +250,7 @@ export default function RestaurantPage() {
               type="button"
               className="btn-primary btn-full"
               onClick={handleStartGroupOrder}
-              disabled={creating}
+              disabled={creating || !canStartGroup}
             >
               {creating ? 'Publishing...' : 'Publish to nearby users'}
             </button>
